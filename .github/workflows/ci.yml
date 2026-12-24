@@ -34,13 +34,15 @@ jobs:
             -include kernel/translation/gicv3.h \
             -include kernel/shim/sun60iw2_shim.h \
             -x c /dev/null
+          aarch64-linux-gnu-gcc -std=c11 -O2 -ffreestanding -Wall -Wextra -Werror \
+            -c kernel/translation/controller.c -o /tmp/controller.o
 
       - name: Build sun60iw2 bare-metal boot probe
         run: make -C platform/sun60iw2/boot-probe
 
       - name: Run Python platform & notice tests
         run: |
-          python3 -B -m py_compile platform/device-tree/sun60iw2_edt.py
+          python3 -B -m py_compile platform/device-tree/sun60iw2_edt.py kernel/build.py kernel/image.py kernel/sun60iw2_pack.py
           python3 -B -c "import sys; sys.path.insert(0, 'platform/device-tree'); import sun60iw2_edt; assert len(sun60iw2_edt.BOARDS) == 4"
           python3 -B -m unittest discover -s tests -p test_notices.py
           python3 -B -m unittest tests/test_sun60iw2_edt.py

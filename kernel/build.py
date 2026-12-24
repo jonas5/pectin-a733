@@ -10,14 +10,17 @@ import sys
 
 from interfaces.bindings import PROFILE as DRIVER_ABI, load_symbols
 from fileset import check_translation, map_instructions
-from image import DEVICE_TREES, output_file
+from image import DEVICE_TREES, SUN60IW2_DEVICE_TREES, output_file
+import sun60iw2_pack
 from translation import compatibility_26b131, el1
 import patch
 
 KERNEL = Path(__file__).resolve().parent
 ROOT = KERNEL.parent
 sys.path.append(str(ROOT / "tools"))
+sys.path.append(str(ROOT / "platform/device-tree"))
 from rosetta import adapt
+import sun60iw2_edt
 
 INPUT = Path(os.environ.get("PECTIN_INPUTS", ROOT / "inputs")).resolve()
 APPLE = INPUT / "apple"
@@ -59,13 +62,17 @@ def prepare_kernel(source, reference, platform):
 
 
 def main():
+    target = os.environ.get("PECTIN_TARGET", "bcm2712").lower()
+    if target not in ("bcm2712", "sun60iw2"):
+        raise ValueError(f"Unsupported PECTIN_TARGET: {target}")
     profile = json.loads((INPUT / "reference.json").read_text())
-    if "pectin_pi5=1" not in profile["arguments"].split():
-        raise ValueError("Board discovery requires pectin_pi5=1 in reference.json arguments")
-    for name in DEVICE_TREES:
-        path = FIRMWARE / name
-        if not path.is_file() or not path.stat().st_size:
-            raise ValueError(f"Missing device tree for universal boot: {path}")
+    if target == "bcm2712":
+        if "pectin_pi5=1" not in profile["arguments"].split():
+            raise ValueError("Board discovery requires pectin_pi5=1 in reference.json arguments")
+        for name in DEVICE_TREES:
+            path = FIRMWARE / name
+            if not path.is_file() or not path.stat().st_size:
+                raise ValueError(f"Missing device tree for universal boot: {path}")
     source = (APPLE / "vma2_raw.img").read_bytes()
     if hashlib.sha256(source).hexdigest() != "b9dd1cdf46a499b43fbd2a304ee0da2a2311bfbde5f7bc7bd1cf1e3b9c4b8142":
         raise ValueError("Expected the unpacked 26B131 vma2 kernelcache")
@@ -91,6 +98,24 @@ def main():
         print("Rosetta 2 is not installed on this Mac. This build does not run Intel apps.")
     records = [] if os.environ.get("PECTIN_SETUP") == "1" else profile["records"]
     caches = [APPLE / (name + ".trustcache") for name in CACHES]
+    if target == "sun60iw2":
+        board_key = os.environ.get("PECTIN_BOARD", "bananapi-m8")
+        adt_blob = sun60iw2_edt.build_sun60iw2_adt(
+            board_key=board_key,
+            bootargs=profile["arguments"],
+        )
+        sun60iw2_pack.write_image(
+            BOOT / "kernel_sun60iw2.img",
+            (WORK / "vma2_arm64_e.img").read_bytes(),
+            adt_blob,
+            command=profile["arguments"].encode(),
+        )
+        for name in SUN60IW2_DEVICE_TREES:
+            dtb = FIRMWARE / name
+            if dtb.is_file():
+                shutil.copyfile(dtb, BOOT / name)
+        return
+
     common = ["--extra-args", profile["arguments"], "--sip-config", profile["configuration"],
               "--mem-gb", "3", "--product-name", "Raspberry Pi 5", "--soc-name", "Broadcom BCM2712",
               "--pi5-identity", "--wifi-firmware-dir", FIRMWARE, "--splash", ROOT / "platform/bcm2712/pectin.rle"]

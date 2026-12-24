@@ -1,6 +1,7 @@
 // 26B131 interrupt controller bindings. XNU fills the global register
 // addresses before it publishes a controller object.
 #include "gic.h"
+#include "gicv3.h"
 #include <stddef.h>
 
 typedef struct {
@@ -43,14 +44,16 @@ void gic_configure_shared(volatile Controller *controller) {
     const unsigned lines = controller->lines;
     RegisterBank bank = controller->distributor;
     if (!bank) return;
-    gic_shared(bank, lines);
+    if (has_gicv3_sysregs()) gicv3_shared_init(bank, lines);
+    else gic_shared(bank, lines);
     commit();
 }
 
 void gic_configure_banked(volatile Controller *controller) {
     RegisterBank bank = controller->distributor;
     RegisterBank cpu = controller->cpu;
-    gic_local(bank, cpu);
+    if (has_gicv3_sysregs()) gicv3_cpu_init(cpu);
+    else gic_local(bank, cpu);
     commit();
 }
 
