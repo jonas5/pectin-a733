@@ -15,7 +15,7 @@ SECTIONS {
         __bss_end = .;
     }
     . = ALIGN(16);
-    . += 0x4000; /* 16 KiB stack */
+    . += 0x8000; /* 32 KiB stack total (4 KiB x 8 CPUs) */
     __stack_top = .;
     _end = .;
 }

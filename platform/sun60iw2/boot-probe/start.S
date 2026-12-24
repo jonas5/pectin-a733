@@ -29,6 +29,20 @@ entry:
     str     xzr, [x1], #8
     b       1b
 2:
+    mov     x0, xzr
     bl      probe_main
 3:  wfe
     b       3b
+
+.global secondary_entry
+secondary_entry:
+    /* x0 = context_id (cpu index 1..7) passed by PSCI CPU_ON */
+    msr     daifset, #0xf
+    adrp    x1, __stack_top
+    add     x1, x1, :lo12:__stack_top
+    lsl     x2, x0, #12             /* 4 KiB stack per CPU */
+    sub     x1, x1, x2
+    mov     sp, x1
+    bl      secondary_main
+4:  wfe
+    b       4b
