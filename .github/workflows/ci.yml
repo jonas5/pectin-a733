@@ -1,0 +1,62 @@
+name: Pectin-A733 CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  linux-a733:
+    name: Linux A733 Platform & Boot Probe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install AArch64 cross-compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+
+      - name: Syntax-check sun60iw2 headers
+        run: |
+          aarch64-linux-gnu-g++ -std=c++20 -fsyntax-only -Wall -Wextra -Werror \
+            -include platform/sun60iw2/sun60iw2_hw.hpp \
+            -include platform/sun60iw2/uart_log.hpp \
+            -include platform/sun60iw2/platform.hpp \
+            -x c++ /dev/null
+          aarch64-linux-gnu-gcc -std=c11 -fsyntax-only -Wall -Wextra -Werror \
+            -include kernel/translation/gicv3.h \
+            -x c /dev/null
+
+      - name: Build sun60iw2 bare-metal boot probe
+        run: make -C platform/sun60iw2/boot-probe
+
+      - name: Run Python platform & notice tests
+        run: |
+          python3 -B -m py_compile platform/device-tree/sun60iw2_edt.py
+          python3 -B -c "import sys; sys.path.insert(0, 'platform/device-tree'); import sun60iw2_edt; assert len(sun60iw2_edt.BOARDS) == 4"
+          python3 -B -m unittest discover -s tests -p test_notices.py
+
+      - name: Upload boot-probe Image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pectin-a733-probe
+          path: platform/sun60iw2/boot-probe/pectin-a733-probe.img
+
+  macos-apple-silicon:
+    name: macOS Apple Silicon (Xcode Toolchain Checks)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Xcode & Swift toolchain
+        run: |
+          xcrun clang --version
+          swift --version
+
+      - name: Run host tests (notices & Metal slice)
+        run: |
+          make test-notices
+          make test-slice

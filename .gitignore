@@ -3,3 +3,6 @@
 __pycache__/
 *.pyc
 .DS_Store
+platform/sun60iw2/boot-probe/*.o
+platform/sun60iw2/boot-probe/*.elf
+platform/sun60iw2/boot-probe/*.img
