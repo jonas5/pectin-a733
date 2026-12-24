@@ -14,6 +14,13 @@ DEVICE_TREES = (
     "bcm2712-rpi-cm5l-cm5io.dtb",
 )
 
+SUN60IW2_DEVICE_TREES = (
+    "sun60i-a733-orangepi-4-pro.dtb",
+    "sun60i-a733-bananapi-m8.dtb",
+    "sun60i-a733-cubie-a7a.dtb",
+    "sun60i-a733-cubie-a7s.dtb",
+)
+
 
 def verify_boot_files(boot):
     """Check the shared firmware payload before selecting any drive."""
@@ -146,3 +153,34 @@ class ImageLayout:
             if stream.tell() > self.size:
                 raise ValueError("Image grew after layout")
             stream.truncate(self.size)
+
+
+def sun60iw2_boot_args(
+    *,
+    virtual: int = 0xFFFFFF8000000000,
+    physical: int = 0x40000000,
+    managed: int = 0xF8000000,
+    actual: int = 0x100000000,
+    reserved_end: int = 0x49000000,
+    framebuffer: int = 0xFF7F7000,
+    width: int = 1920,
+    height: int = 1080,
+    tree: int = 0x49200000,
+    tree_length: int = 0,
+    command: bytes = b"console=ttyS0,115200 -v",
+) -> BootArguments:
+    """Construct 26B131 BootArguments for Allwinner A733 (sun60iw2)."""
+    return BootArguments(
+        virtual=virtual,
+        physical=physical,
+        managed=managed,
+        actual=actual,
+        reserved_end=reserved_end,
+        framebuffer=framebuffer,
+        stride=width * 4,
+        width=width,
+        height=height,
+        tree=tree,
+        tree_length=tree_length,
+        command=command,
+    )
