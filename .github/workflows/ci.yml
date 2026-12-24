@@ -42,7 +42,8 @@ jobs:
         run: |
           python3 -B -m py_compile platform/device-tree/sun60iw2_edt.py
           python3 -B -c "import sys; sys.path.insert(0, 'platform/device-tree'); import sun60iw2_edt; assert len(sun60iw2_edt.BOARDS) == 4"
-          python3 -B -m unittest discover -s tests -p "test_*.py" -k "test_notices or Sun60iw2EdtTests"
+          python3 -B -m unittest discover -s tests -p test_notices.py
+          python3 -B -m unittest tests/test_sun60iw2_edt.py
 
       - name: Upload boot-probe Image artifact
         uses: actions/upload-artifact@v4
