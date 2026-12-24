@@ -63,6 +63,7 @@ secondary_entry:
     add     sp, sp, #(16 * 10)
 .endm
 
+.section ".text.vectors", "ax"
 .balign 2048
 .global el1_vectors
 el1_vectors:

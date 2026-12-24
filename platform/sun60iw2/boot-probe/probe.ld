@@ -1,8 +1,10 @@
 ENTRY(_start)
 SECTIONS {
     . = 0x40080040;
-    .text : {
+    .text.boot : {
         KEEP(*(.text.boot))
+    }
+    .text : {
         *(.text*)
     }
     .rodata : ALIGN(16) { *(.rodata*) }
