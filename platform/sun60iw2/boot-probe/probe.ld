@@ -1,8 +1,8 @@
 ENTRY(_start)
 SECTIONS {
-    . = 0x40080000;
+    . = 0x40080040;
     .text : {
-        KEEP(*(.text.head))
+        KEEP(*(.text.boot))
         *(.text*)
     }
     .rodata : ALIGN(16) { *(.rodata*) }
@@ -14,7 +14,7 @@ SECTIONS {
         . = ALIGN(16);
         __bss_end = .;
     }
-    . = ALIGN(16);
+    . = ALIGN(64);
     . += 0x8000; /* 32 KiB stack total (4 KiB x 8 CPUs) */
     __stack_top = .;
     _end = .;

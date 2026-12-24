@@ -1,19 +1,7 @@
-/* Linux ARM64 Image header so U-Boot booti / extlinux.conf can load it directly. */
-.section ".text.head", "ax"
+/* Entry point at 0x40080040; sun60iw2_pack.py prepends the 64-byte ARM64 Image header. */
+.section ".text.boot", "ax"
 .global _start
 _start:
-    b       entry                   /* code0 */
-    .word   0                       /* code1 */
-    .quad   0x00080000              /* text_offset (512 KiB) */
-    .quad   _end - _start           /* image_size */
-    .quad   0                       /* flags: LE, 4K pages */
-    .quad   0                       /* res2 */
-    .quad   0                       /* res3 */
-    .quad   0                       /* res4 */
-    .ascii  "ARM\x64"               /* magic */
-    .word   0                       /* res5 */
-
-entry:
     msr     daifset, #0xf
     adrp    x0, __stack_top
     add     x0, x0, :lo12:__stack_top

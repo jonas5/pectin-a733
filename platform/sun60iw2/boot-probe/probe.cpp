@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <stdint.h>
 #include "../sun60iw2_hw.hpp"
 #include "../uart_log.hpp"
@@ -9,10 +10,42 @@ extern "C" char el1_vectors[];
 
 namespace {
 
+constexpr uint64_t kLoadBase = 0x40080000ULL;
 constexpr uint64_t kFbBase = 0xff7f7000ULL;
 constexpr uint32_t kFbWidth = 1920u;
-constexpr uint32_t kFbHeight = 1080u;
 constexpr uint64_t kPsciCpuOn = 0xc4000003ULL;
+
+struct [[gnu::packed]] AppleBootArgs {
+    uint16_t revision;
+    uint16_t version;
+    uint32_t pad0;
+    uint64_t virt_base;
+    uint64_t phys_base;
+    uint64_t mem_size;
+    uint64_t top_of_kernel_data;
+    uint64_t video_base;
+    uint64_t video_display;
+    uint64_t video_row_bytes;
+    uint64_t video_width;
+    uint64_t video_height;
+    uint64_t video_depth;
+    uint64_t pad1;
+    uint64_t device_tree_p;
+    uint32_t device_tree_length;
+    char command_line[1024];
+    uint32_t pad2;
+    uint64_t flags;
+    uint64_t mem_size_actual;
+};
+
+static_assert(offsetof(AppleBootArgs, device_tree_p) == 0x60);
+static_assert(offsetof(AppleBootArgs, command_line) == 0x6c);
+static_assert(offsetof(AppleBootArgs, mem_size_actual) == 0x478);
+
+struct [[gnu::packed]] AdtNodeHeader {
+    uint32_t n_props;
+    uint32_t n_children;
+};
 
 volatile uint32_t g_cpu_online[pectin::sun60iw2::kCpuCount]{};
 volatile uint32_t g_cpu_midr[pectin::sun60iw2::kCpuCount]{};
@@ -52,14 +85,14 @@ void put_kv(const char *label, uint64_t val) noexcept {
     pectin::uartlog::early_putc('\n');
 }
 
-void paint_fb_status(uint32_t online_mask, bool irq_ok, bool mmu_ok) noexcept {
+void paint_fb_status(uint32_t online_mask, bool irq_ok, bool mmu_ok, bool adt_ok) noexcept {
     auto *fb = reinterpret_cast<volatile uint32_t *>(kFbBase);
-    // Deep slate banner + 8 CPU blocks + [9] IRQ block (cyan/red) + [10] MMU block (blue/red)
+    // Deep slate banner + 8 CPU blocks + [9] IRQ + [10] MMU + [11] ADT/BootArgs
     for (uint32_t y = 0; y < 120; ++y) {
         volatile uint32_t *row = fb + y * kFbWidth;
         for (uint32_t x = 0; x < kFbWidth; ++x) {
             uint32_t color = 0x00182430u;
-            if (y >= 24 && y < 96 && x >= 40 && x < 40 + 10 * 120) {
+            if (y >= 24 && y < 96 && x >= 40 && x < 40 + 11 * 120) {
                 uint32_t idx = (x - 40) / 120;
                 uint32_t off = (x - 40) % 120;
                 if (off < 96) {
@@ -70,6 +103,8 @@ void paint_fb_status(uint32_t online_mask, bool irq_ok, bool mmu_ok) noexcept {
                         color = irq_ok ? 0x0000bcd4u : 0x00c0392bu;
                     } else if (idx == 9) {
                         color = mmu_ok ? 0x003498dbu : 0x00c0392bu;
+                    } else if (idx == 10) {
+                        color = adt_ok ? 0x00f1c40fu : 0x00c0392bu;
                     }
                 }
             }
@@ -86,21 +121,19 @@ bool test_timer_irq(uint64_t cntfrq) noexcept {
     g_timer_irqs = 0;
     g_last_irq = 0;
 
-    // Arm EL1 Virtual Timer for ~10 ms (PPI 27)
     uint64_t tval = cntfrq / 100u;
     uint64_t ctl = 1u;
     asm volatile("msr cntv_tval_el0, %0\n"
                  "msr cntv_ctl_el0, %1\n"
                  "isb" :: "r"(tval), "r"(ctl) : "memory");
 
-    // Unmask IRQ (DAIF.I = 0)
     asm volatile("msr daifclr, #2\nisb" ::: "memory");
 
     uint64_t start = 0, now = 0;
     asm volatile("mrs %0, cntvct_el0" : "=r"(start));
     while (g_timer_irqs == 0) {
         asm volatile("mrs %0, cntvct_el0" : "=r"(now));
-        if (now - start > cntfrq / 5u) break; // 200 ms timeout
+        if (now - start > cntfrq / 5u) break;
         asm volatile("wfi" ::: "memory");
     }
 
@@ -112,10 +145,6 @@ bool test_timer_irq(uint64_t cntfrq) noexcept {
 }
 
 bool enable_el1_mmu_4k() noexcept {
-    // 1 GiB block descriptors (L1, TG0=4KiB, T0SZ=25 -> 39-bit VA)
-    // Attr0 = Device-nGnRnE (0x00)
-    // Attr1 = Normal WB RW-Alloc (0xFF)
-    // Attr2 = Normal Non-Cacheable (0x44) for HDMI framebuffer scanout
     constexpr uint64_t kBlockValid = 0x1ULL;
     constexpr uint64_t kAf = 1ULL << 10;
     constexpr uint64_t kShInner = 3ULL << 8;
@@ -125,18 +154,14 @@ bool enable_el1_mmu_4k() noexcept {
 
     for (uint32_t i = 0; i < 512; ++i) g_l1_pt[i] = 0;
 
-    // 0x0000_0000 .. 0x3FFF_FFFF: MMIO (UART0, GICv3, timers, etc.)
     g_l1_pt[0] = 0x00000000ULL | kBlockValid | kAf | kAttrDev;
-    // 0x4000_0000 .. 0xBFFF_FFFF: DRAM (Normal WB)
     g_l1_pt[1] = 0x40000000ULL | kBlockValid | kAf | kShInner | kAttrWb;
     g_l1_pt[2] = 0x80000000ULL | kBlockValid | kAf | kShInner | kAttrWb;
-    // 0xC000_0000 .. 0xFFFF_FFFF: High DRAM + FB @ 0xff7f7000 (Normal NC)
     g_l1_pt[3] = 0xC0000000ULL | kBlockValid | kAf | kShInner | kAttrNc;
 
     asm volatile("dsb sy" ::: "memory");
 
     constexpr uint64_t kMair = 0x000000000044FF00ULL;
-    // T0SZ=25 (39b), IRGN0=1 (WB), ORGN0=1 (WB), SH0=3 (IS), TG0=0 (4K), EPD1=1, IPS=2 (40b PA)
     constexpr uint64_t kTcr = 25ULL | (1ULL << 8) | (1ULL << 10) | (3ULL << 12) | (1ULL << 23) | (2ULL << 32);
     const uint64_t ttbr0 = reinterpret_cast<uint64_t>(g_l1_pt);
 
@@ -151,12 +176,57 @@ bool enable_el1_mmu_4k() noexcept {
 
     uint64_t sctlr = 0;
     asm volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
-    sctlr |= (1ULL << 0) | (1ULL << 2) | (1ULL << 12); // M | C | I
+    sctlr |= (1ULL << 0) | (1ULL << 2) | (1ULL << 12);
     asm volatile("msr sctlr_el1, %0\nisb" :: "r"(sctlr) : "memory");
 
     uint64_t check = 0;
     asm volatile("mrs %0, sctlr_el1" : "=r"(check));
     return (check & 1ULL) != 0;
+}
+
+bool verify_adt_and_bootargs() noexcept {
+    using namespace pectin::uartlog;
+    const auto *hdr_u32 = reinterpret_cast<const uint32_t *>(kLoadBase);
+    const auto *hdr_u64 = reinterpret_cast<const uint64_t *>(kLoadBase);
+    const uint64_t image_size = hdr_u64[2]; // offset 0x10
+    const uint32_t magic = hdr_u32[14];     // offset 0x38 ("ARMd" = 0x644d5241)
+
+    if (magic != 0x644d5241u || image_size < 4096ULL) {
+        early_puts("[FAIL] ARM64 Image header magic/size mismatch.\n");
+        return false;
+    }
+
+    const uint64_t bargs_pa = kLoadBase + image_size - 4096ULL;
+    const auto *bargs = reinterpret_cast<const AppleBootArgs *>(bargs_pa);
+    if (bargs->revision != 2 || bargs->version != 2) {
+        early_puts("[FAIL] BootArguments revision/version != 2.\n");
+        return false;
+    }
+
+    const uint64_t adt_pa = bargs->phys_base + (bargs->device_tree_p - bargs->virt_base);
+    const auto *root = reinterpret_cast<const AdtNodeHeader *>(adt_pa);
+
+    put_kv("BootArgs PA    : ", bargs_pa);
+    put_kv("  phys_base    : ", bargs->phys_base);
+    put_kv("  mem_actual   : ", bargs->mem_size_actual);
+    put_kv("  video_base   : ", bargs->video_base);
+    put_kv("  ADT PA       : ", adt_pa);
+    put_kv("  ADT bytes    : ", bargs->device_tree_length);
+    early_puts("  ADT root     : props=");
+    put_hex32(root->n_props);
+    early_puts(" children=");
+    put_hex32(root->n_children);
+    early_putc('\n');
+    early_puts("  bootargs     : ");
+    early_puts(bargs->command_line);
+    early_putc('\n');
+
+    return bargs->phys_base == 0x40000000ULL &&
+           bargs->mem_size_actual == 0x100000000ULL &&
+           bargs->video_base == kFbBase &&
+           bargs->device_tree_length > 64u &&
+           root->n_props >= 1u &&
+           root->n_children >= 3u;
 }
 
 } // namespace
@@ -198,7 +268,7 @@ extern "C" void probe_main(uint64_t) noexcept {
     using namespace pectin::sun60iw2;
     using namespace pectin::uartlog;
 
-    early_puts("\n=== Pectin-A733 sun60iw2 SMP + GICv3 IRQ + MMU + FB Probe ===\n");
+    early_puts("\n=== Pectin-A733 sun60iw2 SMP + IRQ + MMU + ADT + FB Probe ===\n");
 
     uint64_t cur_el = 0, mpidr = 0, cntfrq = 0, mmfr0 = 0, midr0 = 0;
     asm volatile("mrs %0, CurrentEL" : "=r"(cur_el));
@@ -261,7 +331,11 @@ extern "C" void probe_main(uint64_t) noexcept {
     asm volatile("mrs %0, sctlr_el1" : "=r"(sctlr_now));
     put_kv(mmu_ok ? "[PASS] EL1 MMU enabled, SCTLR_EL1=" : "[FAIL] EL1 MMU disabled, SCTLR_EL1=", sctlr_now);
 
-    paint_fb_status(online_mask, irq_ok, mmu_ok);
-    early_puts("Framebuffer 0xff7f7000 painted (8 CPU + IRQ + MMU blocks).\n");
-    early_puts("[PASS] sun60iw2 SMP + GICv3 IRQ + MMU + FB probe complete.\n");
+    const bool adt_ok = verify_adt_and_bootargs();
+    early_puts(adt_ok ? "[PASS] Apple DeviceTree (ADT) + BootArguments verified.\n"
+                      : "[FAIL] ADT + BootArguments verification failed.\n");
+
+    paint_fb_status(online_mask, irq_ok, mmu_ok, adt_ok);
+    early_puts("Framebuffer 0xff7f7000 painted (8 CPU + IRQ + MMU + ADT blocks).\n");
+    early_puts("[PASS] sun60iw2 full bare-metal handoff probe complete.\n");
 }
