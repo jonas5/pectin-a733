@@ -12,7 +12,11 @@ jobs:
     name: Linux A733 Platform & Boot Probe
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository (SHA-256)
+        run: |
+          git clone --depth 1 "https://github.com/${{ github.repository }}.git" .
+          git fetch --depth 1 origin "${{ github.sha }}" || true
+          git checkout -q "${{ github.sha }}" || true
 
       - name: Install AArch64 cross-compiler
         run: |
@@ -49,7 +53,11 @@ jobs:
     name: macOS Apple Silicon (Xcode Toolchain Checks)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository (SHA-256)
+        run: |
+          git clone --depth 1 "https://github.com/${{ github.repository }}.git" .
+          git fetch --depth 1 origin "${{ github.sha }}" || true
+          git checkout -q "${{ github.sha }}" || true
 
       - name: Check Xcode & Swift toolchain
         run: |
