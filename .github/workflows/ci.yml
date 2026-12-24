@@ -32,6 +32,7 @@ jobs:
             -x c++ /dev/null
           aarch64-linux-gnu-gcc -std=c11 -fsyntax-only -Wall -Wextra -Werror \
             -include kernel/translation/gicv3.h \
+            -include kernel/shim/sun60iw2_shim.h \
             -x c /dev/null
 
       - name: Build sun60iw2 bare-metal boot probe
@@ -41,7 +42,7 @@ jobs:
         run: |
           python3 -B -m py_compile platform/device-tree/sun60iw2_edt.py
           python3 -B -c "import sys; sys.path.insert(0, 'platform/device-tree'); import sun60iw2_edt; assert len(sun60iw2_edt.BOARDS) == 4"
-          python3 -B -m unittest discover -s tests -p test_notices.py
+          python3 -B -m unittest discover -s tests -p "test_*.py" -k "test_notices or Sun60iw2EdtTests"
 
       - name: Upload boot-probe Image artifact
         uses: actions/upload-artifact@v4
