@@ -18,3 +18,9 @@ Experimental port of [Cosmo/pectin](https://github.com/Cosmo/pectin) to **Allwin
 - Based directly on **Pectin** by [Cosmo](https://github.com/Cosmo/pectin), which builds on **Project Malum** by [Cam396](https://github.com/Cam396/ProjectMalum).
 - Original Pectin and Pectin-A733 code is licensed under the [MIT License](LICENSE). Third-party components retain their respective licenses (see [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md)).
 - No Apple binaries, IPSW files, or kernelcaches are distributed in this repository.
+
+## Intended Use & Acceptable Use Policy
+
+- **Personal & Research Scope:** Original `sun60iw2` platform code, bootloader probes, and documentation in this repository are provided strictly for **personal, educational, research, and non-commercial SBC evaluation**.
+- **No Military, Weapons, or UAV Use:** Original `pectin-a733` additions and probe images are **not authorized for commercial redistribution, military/defense applications, weapons systems, or unmanned aerial vehicle (UAV / drone) integration**.
+- **Upstream License:** Upstream [Cosmo/pectin](https://github.com/Cosmo/pectin) and third-party components remain under their respective open-source licenses (see [LICENSE](LICENSE) and [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md)).
