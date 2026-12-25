@@ -19,8 +19,8 @@ Experimental port of [Cosmo/pectin](https://github.com/Cosmo/pectin) to **Allwin
 - Original Pectin and Pectin-A733 code is licensed under the [MIT License](LICENSE). Third-party components retain their respective licenses (see [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md)).
 - No Apple binaries, IPSW files, or kernelcaches are distributed in this repository.
 
-## Intended Use & Acceptable Use Policy
+## Intended Use, Safety-Critical Applications & Commercial Engineering
 
-- **Personal & Research Scope:** Original `sun60iw2` platform code, bootloader probes, and documentation in this repository are provided strictly for **personal, educational, research, and non-commercial SBC evaluation**.
-- **No Military, Weapons, or UAV Use:** Original `pectin-a733` additions and probe images are **not authorized for commercial redistribution, military/defense applications, weapons systems, or unmanned aerial vehicle (UAV / drone) integration**.
-- **Upstream License:** Upstream [Cosmo/pectin](https://github.com/Cosmo/pectin) and third-party components remain under their respective open-source licenses (see [LICENSE](LICENSE) and [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md)).
+- **Community & Feasibility Scope:** This repository provides experimental bootloader probes, device-tree generators, and platform bring-up code intended for personal, educational, research, and initial hardware feasibility evaluation on `sun60iw2` SBCs.
+- **Commercial & Industrial Engineering:** Public source code remains governed by its open-source licenses ([LICENSE](LICENSE) and [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md)), including all rights of commercial use, modification, and redistribution. Commercial deployment does not constitute an entitlement to engineering assistance, custom SoM/carrier-board enablement, production qualification, or ongoing maintenance from the maintainer; such services are available only through separately negotiated commercial engineering arrangements.
+- **Safety-Critical & High-Reliability Applications:** These experimental builds are **not** developed, validated, or certified for safety-critical or high-reliability operation (including medical/life-support, railway control, aviation/aerospace, nuclear/critical infrastructure, military/defense, weapons, or UAV/autonomous flight-control systems). Any organization independently adapting the software for regulated applications is responsible for its own validation, compliance, risk assessment, and licensing obligations.
